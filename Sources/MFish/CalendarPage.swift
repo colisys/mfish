@@ -5,6 +5,7 @@ struct CalendarPage: View {
     @ObservedObject var model: AppModel
     @State private var month = Date()
     @State private var selected = Date()
+    @State private var monthTotalsInDays = false
     @State private var error: String?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
@@ -51,15 +52,43 @@ struct CalendarPage: View {
     }
 
     private var monthWorkSummary: some View {
-        HStack {
-            Label("本月应上班时长", systemImage: "clock")
+        let expected = WorkTimeCalculator.expectedWorkDuration(
+            inMonth: month, workCalendar: model.workCalendar, schedule: model.config.schedule)
+        let worked = WorkTimeCalculator.actualWorkDuration(
+            inMonth: month, clockIns: model.records.clockIns,
+            schedule: model.config.schedule, until: model.now)
+        return Button {
+            monthTotalsInDays.toggle()
+        } label: {
+            VStack(spacing: 6) {
+                monthSummaryRow("本月应上班时长", systemImage: "clock", seconds: expected)
+                monthSummaryRow("本月已上班时长", systemImage: "checkmark.circle", seconds: worked)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(monthTotalsInDays ? "点击切换为小时" : "点击切换为天")
+    }
+
+    private func monthSummaryRow(_ title: String, systemImage: String,
+                                 seconds: TimeInterval) -> some View {
+        HStack(spacing: 6) {
+            Label(title, systemImage: systemImage)
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
-            Text(FishFormat.duration(WorkTimeCalculator.expectedWorkDuration(
-                inMonth: month, workCalendar: model.workCalendar, schedule: model.config.schedule)))
+            Text(monthTotalText(seconds))
                 .font(.callout.weight(.semibold).monospacedDigit())
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 4)
+    }
+
+    private func monthTotalText(_ seconds: TimeInterval) -> String {
+        monthTotalsInDays
+            ? FishFormat.workDays(seconds, hoursPerDay: model.config.standardDailyHours)
+            : FishFormat.duration(seconds)
     }
 
     private var weekdayHeader: some View {

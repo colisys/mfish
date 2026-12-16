@@ -1,3 +1,4 @@
+import FishCore
 import Foundation
 
 enum FishFormat {
@@ -40,5 +41,12 @@ enum FishFormat {
         let remainder = minutes % 60
         if hours > 0 { return remainder == 0 ? "\(hours)小时" : "\(hours)小时\(remainder)分" }
         return "\(remainder)分钟"
+    }
+
+    /// The same duration expressed in standard workdays, e.g. `23天` or `1.6天`.
+    static func workDays(_ seconds: TimeInterval, hoursPerDay: Double) -> String {
+        let days = WorkTimeCalculator.workdayCount(seconds, hoursPerDay: hoursPerDay)
+        let text = days == days.rounded() ? String(Int(days)) : String(format: "%.1f", days)
+        return "\(text)天"
     }
 }

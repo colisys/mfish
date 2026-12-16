@@ -46,6 +46,62 @@ final class WorkTimeCalculatorTests: XCTestCase {
         XCTAssertEqual(hours, 168 * 3600, accuracy: 1)
     }
 
+    func testMonthlyActualWorkDurationSumsCompletedRecordsOnly() {
+        let schedule = WorkSchedule(startMinutes: 540, endMinutes: 1080,
+                                    lunchEnabled: true, lunchStartMinutes: 720, lunchEndMinutes: 780)
+        let records: [String: ClockDay] = [
+            // 8:30–18:20 扣除 12:00–13:00 午休 = 8 小时 50 分。
+            "2026-11-09": ClockDay(start: date(2026, 11, 9, 8, 30), end: date(2026, 11, 9, 18, 20)),
+            "2026-11-10": ClockDay(start: date(2026, 11, 10, 9), end: date(2026, 11, 10, 18)),
+            // 未打下班卡：没有时长可计。
+            "2026-11-11": ClockDay(start: date(2026, 11, 11, 9)),
+            // 下班早于上班：无效记录。
+            "2026-11-12": ClockDay(start: date(2026, 11, 12, 18), end: date(2026, 11, 12, 9)),
+            // 其它月份不计入。
+            "2026-12-01": ClockDay(start: date(2026, 12, 1, 9), end: date(2026, 12, 1, 18)),
+        ]
+        let total = WorkTimeCalculator.actualWorkDuration(
+            inMonth: date(2026, 11, 9, 12), clockIns: records, schedule: schedule, calendar: calendar)
+        XCTAssertEqual(total, 16 * 3600 + 50 * 60, accuracy: 1)
+    }
+
+    func testMonthlyActualWorkDurationKeepsCutoffDayAndDropsLaterDays() {
+        let schedule = WorkSchedule(startMinutes: 540, endMinutes: 1080,
+                                    lunchEnabled: true, lunchStartMinutes: 720, lunchEndMinutes: 780)
+        let records: [String: ClockDay] = [
+            "2026-11-09": ClockDay(start: date(2026, 11, 9, 9), end: date(2026, 11, 9, 18)),
+            "2026-11-10": ClockDay(start: date(2026, 11, 10, 9), end: date(2026, 11, 10, 18)),
+        ]
+        func total(until cutoff: Date?) -> TimeInterval {
+            WorkTimeCalculator.actualWorkDuration(inMonth: date(2026, 11, 20, 12), clockIns: records,
+                                                  schedule: schedule, until: cutoff, calendar: calendar)
+        }
+        XCTAssertEqual(total(until: nil), 16 * 3600, accuracy: 1)
+        // 截止当天照常统计；之后的日期即使已有完整记录也不计入「已上班」。
+        XCTAssertEqual(total(until: date(2026, 11, 9, 23)), 8 * 3600, accuracy: 1)
+        XCTAssertEqual(total(until: date(2026, 11, 8, 12)), 0, accuracy: 1)
+    }
+
+    func testMonthlyActualWorkDurationWithoutLunchKeepsFullSpan() {
+        let schedule = WorkSchedule(startMinutes: 540, endMinutes: 1080)
+        let records = ["2026-11-09": ClockDay(start: date(2026, 11, 9, 9), end: date(2026, 11, 9, 18))]
+        let total = WorkTimeCalculator.actualWorkDuration(
+            inMonth: date(2026, 11, 9, 12), clockIns: records, schedule: schedule, calendar: calendar)
+        XCTAssertEqual(total, 9 * 3600, accuracy: 1)
+    }
+
+    func testWorkdayCountConvertsSecondsIntoStandardDays() {
+        XCTAssertEqual(WorkTimeCalculator.workdayCount(184 * 3600, hoursPerDay: 8), 23, accuracy: 0.001)
+        XCTAssertEqual(WorkTimeCalculator.workdayCount(12 * 3600 + 30 * 60, hoursPerDay: 8), 1.6,
+                       accuracy: 0.001)
+        XCTAssertEqual(WorkTimeCalculator.workdayCount(11 * 3600 + 15 * 60, hoursPerDay: 7.5), 1.5,
+                       accuracy: 0.001)
+        XCTAssertEqual(WorkTimeCalculator.workdayCount(0, hoursPerDay: 8), 0, accuracy: 0.001)
+        XCTAssertEqual(WorkTimeCalculator.workdayCount(-3600, hoursPerDay: 8), 0, accuracy: 0.001)
+        XCTAssertEqual(WorkTimeCalculator.workdayCount(8 * 3600, hoursPerDay: 0), 0, accuracy: 0.001)
+        XCTAssertEqual(WorkTimeCalculator.workdayCount(.nan, hoursPerDay: 8), 0, accuracy: 0.001)
+    }
+
     func testDailyWorkHoursWarningUsesStrictThresholdAndLunchOverlap() {
         let schedule = WorkSchedule(startMinutes: 540, endMinutes: 1320,
                                     lunchEnabled: true, lunchStartMinutes: 720, lunchEndMinutes: 780)

@@ -78,6 +78,36 @@ public enum WorkTimeCalculator {
         return max(0, end.timeIntervalSince(start) - lunchOverlap)
     }
 
+    /// Sum of completed net work durations (any day kind) in the calendar month
+    /// containing `date`. Days after `cutoff` are ignored, so pre-filled future
+    /// records do not count as time already worked; the cutoff day itself counts.
+    public static func actualWorkDuration(inMonth date: Date, clockIns: [String: ClockDay],
+                                          schedule: WorkSchedule, until cutoff: Date? = nil,
+                                          calendar: Calendar = .current) -> TimeInterval {
+        guard let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: date)),
+              let days = calendar.range(of: .day, in: .month, for: monthStart) else { return 0 }
+        let cutoffDay = cutoff.map { calendar.startOfDay(for: $0) }
+        var total: TimeInterval = 0
+        for offset in days {
+            guard let day = calendar.date(byAdding: .day, value: offset - 1, to: monthStart) else { continue }
+            if let cutoffDay, calendar.startOfDay(for: day) > cutoffDay { continue }
+            guard let clock = clockIns[HolidayCalendar.dayKey(for: day, calendar: calendar)],
+                  let duration = actualWorkDuration(for: clock, on: day, schedule: schedule,
+                                                    calendar: calendar) else { continue }
+            total += duration
+        }
+        return total
+    }
+
+    /// Days represented by `seconds` when one standard workday lasts `hoursPerDay`,
+    /// rounded to one decimal. Non-positive or non-finite inputs yield 0.
+    public static func workdayCount(_ seconds: TimeInterval, hoursPerDay: Double) -> Double {
+        guard hoursPerDay.isFinite, hoursPerDay > 0, seconds.isFinite else { return 0 }
+        let days = max(0, seconds) / 3600 / hoursPerDay
+        guard days.isFinite else { return 0 }
+        return (days * 10).rounded() / 10
+    }
+
     /// Scheduled net work time for all workdays in the calendar month containing `date`.
     public static func expectedWorkDuration(inMonth date: Date, workCalendar: WorkCalendar,
                                             schedule: WorkSchedule,
