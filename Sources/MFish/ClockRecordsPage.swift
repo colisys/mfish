@@ -10,19 +10,32 @@ private struct ClockEditorState: Identifiable {
     var end: Date
 }
 
+private struct ClockMonthOption: Identifiable, Hashable {
+    let id: String
+    let title: String
+}
+
 struct ClockRecordsPage: View {
     @ObservedObject var model: AppModel
     @State private var editing: ClockEditorState?
     @State private var error: String?
+    @State private var selectedMonthID: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("打卡记录").font(.title2.bold())
-
-                }
+            HStack(alignment: .center) {
+                Text("打卡记录").font(.title2.bold())
                 Spacer()
+                if !monthOptions.isEmpty {
+                    Picker("月份", selection: $selectedMonthID) {
+                        ForEach(monthOptions) { option in
+                            Text(option.title).tag(option.id as String?)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .frame(width: 138)
+                }
                 Button("补记打卡…") {
                     editing = ClockEditorState(dateKey: nil, date: model.now,
                                                start: timeDate(model.config.schedule.startMinutes),
@@ -33,9 +46,9 @@ struct ClockRecordsPage: View {
             FishPanel {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text("全部记录").font(.headline)
+                        Text(selectedMonthTitle).font(.headline)
                         Spacer()
-                        Text("共 \(model.records.clockIns.count) 天")
+                        Text("共 \(selectedMonthKeys.count) 天")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     if model.records.clockIns.isEmpty {
@@ -43,9 +56,15 @@ struct ClockRecordsPage: View {
                             .font(.callout).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)
-                    }
-                    ForEach(model.records.clockIns.keys.sorted(by: >), id: \.self) { key in
-                        recordRow(key)
+                    } else if selectedMonthKeys.isEmpty {
+                        Text("所选月份暂无打卡记录。")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 6)
+                    } else {
+                        ForEach(selectedMonthKeys, id: \.self) { key in
+                            recordRow(key)
+                        }
                     }
                     Text("工时已扣除与午休重叠的时段。")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -62,12 +81,84 @@ struct ClockRecordsPage: View {
             ClockEditorSheet(state: state, takenKeys: Set(model.records.clockIns.keys)) { key, day in
                 do {
                     try model.saveClockDay(day, forDateKey: key)
+                    selectedMonthID = monthID(for: key)
                     error = nil
                 } catch {
                     self.error = error.localizedDescription
                 }
             }
         }
+        .onAppear {
+            reconcileSelectedMonth()
+        }
+        .onChange(of: model.records.clockIns) { _ in
+            reconcileSelectedMonth()
+        }
+    }
+
+    private var monthOptions: [ClockMonthOption] {
+        let calendar = Calendar.current
+        var options: [String: ClockMonthOption] = [:]
+
+        for key in model.records.clockIns.keys {
+            guard let date = HolidayCalendar.parseDay(key, calendar: calendar) else { continue }
+            let components = calendar.dateComponents([.year, .month], from: date)
+            let year = components.year ?? 0
+            let month = components.month ?? 0
+            let id = String(format: "%04d-%02d", year, month)
+            options[id] = ClockMonthOption(id: id, title: "\(year)年\(month)月")
+        }
+
+        return options.values.sorted { $0.id > $1.id }
+    }
+
+    private var selectedMonthKeys: [String] {
+        guard let selectedMonthID else { return [] }
+        return model.records.clockIns.keys.filter { monthID(for: $0) == selectedMonthID }.sorted(by: >)
+    }
+
+    private var selectedMonthTitle: String {
+        monthOptions.first(where: { $0.id == selectedMonthID })?.title
+            ?? (selectedMonthID.map(monthTitle) ?? "全部记录")
+    }
+
+    private var currentMonthID: String {
+        monthID(for: model.now)
+    }
+
+    private func reconcileSelectedMonth() {
+        let options = monthOptions
+        guard !options.isEmpty else {
+            selectedMonthID = nil
+            return
+        }
+
+        if let selectedMonthID,
+           options.contains(where: { $0.id == selectedMonthID }) {
+            return
+        }
+
+        selectedMonthID = options.contains(where: { $0.id == currentMonthID })
+            ? currentMonthID
+            : options.first?.id
+    }
+
+    private func monthID(for key: String) -> String? {
+        guard let date = HolidayCalendar.parseDay(key, calendar: .current) else { return nil }
+        return monthID(for: date)
+    }
+
+    private func monthID(for date: Date) -> String {
+        let components = Calendar.current.dateComponents([.year, .month], from: date)
+        let year = components.year ?? 0
+        let month = components.month ?? 0
+        return String(format: "%04d-%02d", year, month)
+    }
+
+    private func monthTitle(from id: String) -> String {
+        let parts = id.split(separator: "-")
+        guard parts.count == 2, let year = Int(parts[0]), let month = Int(parts[1]) else { return "打卡记录" }
+        return "\(year)年\(month)月"
     }
 
     private func recordRow(_ key: String) -> some View {
