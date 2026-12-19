@@ -10,6 +10,26 @@ struct SettingsPage: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("设置").font(.title2.bold())
             generalPanel
+            FishPanel {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("iCloud 同步", systemImage: "icloud").font(.headline)
+                        Spacer()
+                        Toggle("同步打卡记录", isOn: Binding(get: { model.syncEnabled }, set: model.setSyncEnabled))
+                            .labelsHidden().toggleStyle(.switch).disabled(model.syncing)
+                    }
+                    Text("在同一 Apple 账户的 Mac 上开启 iCloud 云盘，同步打卡、补记、修改和删除。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if model.syncEnabled {
+                        HStack {
+                            Text(model.syncStatus).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button(model.syncing ? "正在同步…" : "立即同步", action: model.syncRecords)
+                                .disabled(model.syncing)
+                        }
+                    }
+                }
+            }
             warningPanel
             sourcePanel
             cachePanel

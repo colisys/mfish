@@ -149,6 +149,7 @@ final class AppModel: ObservableObject {
         reloadCalendar()
         loginEnabled = LoginItem.isEnabled(executable: Bundle.main.executableURL?.path)
         tickTask = Task { [weak self] in
+            self?.syncRecords()
             self?.fireDueReminders()
             await self?.refreshIfNeeded()
             await self?.refreshSystemStatus()
@@ -160,6 +161,7 @@ final class AppModel: ObservableObject {
                 self.timerNow = Date()
                 self.now = self.timerNow
                 self.fireDebtReminderIfNeeded()
+                self.syncRecords()
                 self.fireDueReminders()
                 await self.refreshIfNeeded()
             }
@@ -216,12 +218,65 @@ final class AppModel: ObservableObject {
 
     // MARK: - 打卡
 
+    @Published private(set) var syncEnabled = UserDefaults.standard.bool(forKey: "clockSyncEnabled")
+    @Published private(set) var syncing = false
+    @Published private(set) var syncStatus = ""
+
+    func setSyncEnabled(_ enabled: Bool) {
+        syncEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "clockSyncEnabled")
+        syncRecords()
+    }
+
+    func syncRecords() {
+        guard syncEnabled, !syncing else { return }
+        guard recordsWritable else {
+            syncStatus = "本地记录无法读取，已暂停同步。"
+            return
+        }
+        syncing = true
+        let snapshot = records
+        let defaults = UserDefaults.standard
+        let device = defaults.string(forKey: "clockSyncDevice").flatMap(UUID.init(uuidString:)) ?? UUID()
+        defaults.set(device.uuidString, forKey: "clockSyncDevice")
+        Task {
+            var retry = false
+            defer {
+                syncing = false
+                if retry { syncRecords() }
+            }
+            do {
+                let merged = try await Task.detached(priority: .utility) {
+                    let fm = FileManager.default
+                    let drive = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+                    guard fm.fileExists(atPath: drive.path) else {
+                        throw FishFailure("请在系统设置中开启 iCloud 云盘。")
+                    }
+                    let folder = drive.appendingPathComponent("MFish", isDirectory: true)
+                    if !fm.fileExists(atPath: folder.path) {
+                        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+                    }
+                    return try ClockSync.exchange(snapshot, in: folder, device: device)
+                }.value
+                guard records == snapshot else { retry = true; return }
+                if merged != records {
+                    try recordsStore.save(merged)
+                    if merged.clockIns[todayKey] != records.clockIns[todayKey] { resetDebtReminderSchedule() }
+                    records = merged
+                }
+                syncStatus = "上次检查：\(FishFormat.dateTime(Date()))"
+            } catch {
+                syncStatus = "同步未完成，将自动重试。\(error.localizedDescription)"
+            }
+        }
+    }
+
     func clockIn() {
         timerNow = Date()
         now = timerNow
         var day = records.clockIns[todayKey] ?? ClockDay()
         if day.start == nil { day.start = now } else { day.end = now }
-        records.clockIns[todayKey] = day
+        records.setClock(day, for: todayKey)
         resetDebtReminderSchedule()
         persistRecords()
     }
@@ -233,13 +288,13 @@ final class AppModel: ObservableObject {
         guard day.isValid else {
             throw FishFailure("请填写上班时间；下班时间需晚于上班时间。")
         }
-        records.clockIns[key] = day
+        records.setClock(day, for: key)
         if key == todayKey { resetDebtReminderSchedule() }
         persistRecords()
     }
 
     func deleteClockDay(_ key: String) {
-        records.clockIns.removeValue(forKey: key)
+        records.setClock(nil, for: key)
         if key == todayKey { resetDebtReminderSchedule() }
         persistRecords()
     }
@@ -587,7 +642,10 @@ final class AppModel: ObservableObject {
 
     private func persistRecords() {
         guard recordsWritable else { return }
-        do { try recordsStore.save(records) }
+        do {
+            try recordsStore.save(records)
+            syncRecords()
+        }
         catch { reminderError = "保存打卡记录失败：\(error.localizedDescription)" }
     }
 }

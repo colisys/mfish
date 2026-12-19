@@ -19,6 +19,14 @@ public struct ClockDay: Codable, Equatable {
 public struct FishRecords: Codable, Equatable {
     public var clockIns: [String: ClockDay]
     public var firedKeys: [String]
+    var clockVersions: [String: Double]?
+
+    public mutating func setClock(_ day: ClockDay?, for key: String, at date: Date = Date()) {
+        clockIns[key] = day
+        if clockVersions == nil { clockVersions = [:] }
+        let previous = clockVersions?[key] ?? 0
+        clockVersions?[key] = max(previous.nextUp, date.timeIntervalSince1970)
+    }
 
     public init(clockIns: [String: ClockDay] = [:], firedKeys: [String] = []) {
         self.clockIns = clockIns; self.firedKeys = firedKeys
