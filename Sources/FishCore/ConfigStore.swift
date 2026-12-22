@@ -15,6 +15,8 @@ public struct FishConfig: Codable, Equatable {
     public var standardWeeklyHours: Double
     /// Warn once hours exceed this percentage of the standard reference (150 = 1.5×).
     public var warningThresholdPercent: Int
+    public var taskViewMode: TaskViewMode
+    public var taskGroups: [TaskGroup]
 
     public init(sourceURLTemplate: String = HolidaySource.defaultURLTemplate,
                 overrides: [HolidayOverride] = [], dayOverrides: [DayOverride] = [],
@@ -22,7 +24,8 @@ public struct FishConfig: Codable, Equatable {
                 notificationsEnabled: Bool = false, debtModeEnabled: Bool = false,
                 debtReminderEnabled: Bool = false, debtReminderIntervalMinutes: Int = 5,
                 standardDailyHours: Double = 8, standardWeeklyHours: Double = 40,
-                warningThresholdPercent: Int = 150) {
+                warningThresholdPercent: Int = 150, taskViewMode: TaskViewMode = .panel,
+                taskGroups: [TaskGroup] = []) {
         self.sourceURLTemplate = sourceURLTemplate
         self.overrides = overrides
         self.dayOverrides = dayOverrides
@@ -35,12 +38,15 @@ public struct FishConfig: Codable, Equatable {
         self.standardDailyHours = standardDailyHours
         self.standardWeeklyHours = standardWeeklyHours
         self.warningThresholdPercent = warningThresholdPercent
+        self.taskViewMode = taskViewMode
+        self.taskGroups = taskGroups
     }
 
     enum CodingKeys: String, CodingKey {
         case sourceURLTemplate, overrides, dayOverrides, schedule, customReminders, notificationsEnabled
         case debtModeEnabled, debtReminderEnabled, debtReminderIntervalMinutes
         case standardDailyHours, standardWeeklyHours, warningThresholdPercent
+        case taskViewMode, taskGroups
     }
 
     /// Tolerates configs written by older versions: missing keys get defaults.
@@ -62,6 +68,8 @@ public struct FishConfig: Codable, Equatable {
                                               fallback: 40, upper: 168)
         warningThresholdPercent = min(400, max(100, try container.decodeIfPresent(Int.self,
                                                                                 forKey: .warningThresholdPercent) ?? 150))
+        taskViewMode = try container.decodeIfPresent(TaskViewMode.self, forKey: .taskViewMode) ?? .panel
+        taskGroups = try container.decodeIfPresent([TaskGroup].self, forKey: .taskGroups) ?? []
     }
 
     private static func clampHours(_ value: Double?, fallback: Double, upper: Double) -> Double {

@@ -50,6 +50,8 @@ final class RecordsAndConfigTests: XCTestCase {
         XCTAssertEqual(config.standardDailyHours, 8)
         XCTAssertEqual(config.standardWeeklyHours, 40)
         XCTAssertEqual(config.warningThresholdPercent, 150)
+        XCTAssertEqual(config.taskViewMode, .panel)
+        XCTAssertEqual(config.taskGroups, [])
     }
 
     func testOldScheduleGetsLunchDefaults() throws {
@@ -82,6 +84,14 @@ final class RecordsAndConfigTests: XCTestCase {
         config.standardDailyHours = 7.5
         config.standardWeeklyHours = 37.5
         config.warningThresholdPercent = 180
+        config.taskViewMode = .list
+        config.taskGroups = [
+            TaskGroup(name: "工作", tasks: [
+                TaskItem(title: "写周报", quadrant: .importantNotUrgent),
+                TaskItem(title: "修 Bug", quadrant: .importantUrgent, completed: true),
+            ]),
+            TaskGroup(name: "生活"),
+        ]
         let data = try JSONEncoder().encode(config)
         XCTAssertEqual(try JSONDecoder().decode(FishConfig.self, from: data), config)
     }

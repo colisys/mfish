@@ -2,11 +2,42 @@ import AppKit
 import FishCore
 import SwiftUI
 
+private struct LeftColumnHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct PanelView: View {
     @ObservedObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @State private var leftColumnHeight: CGFloat = 0
 
     var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            leftColumn
+                .padding(16)
+                .frame(width: 340, alignment: .topLeading)
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: LeftColumnHeightKey.self, value: proxy.size.height)
+                    }
+                }
+            if model.config.taskViewMode != .hidden {
+                Divider()
+                TaskBoardView(model: model)
+                    .padding(16)
+                    .frame(width: 400, height: leftColumnHeight > 0 ? leftColumnHeight : nil,
+                           alignment: .topLeading)
+            }
+        }
+        .onPreferenceChange(LeftColumnHeightKey.self) { height in
+            if abs(height - leftColumnHeight) > 0.5 { leftColumnHeight = height }
+        }
+    }
+
+    private var leftColumn: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
             if let error = model.dataError {
@@ -24,8 +55,6 @@ struct PanelView: View {
             Divider()
             footer
         }
-        .padding(16)
-        .frame(width: 340)
     }
 
     private var header: some View {

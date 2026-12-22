@@ -10,6 +10,7 @@ struct SettingsPage: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("设置").font(.title2.bold())
             generalPanel
+            taskPanel
             FishPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -89,6 +90,29 @@ struct SettingsPage: View {
                 if let configError = model.configError {
                     Text(configError).font(.caption).foregroundStyle(.red)
                 }
+            }
+        }
+    }
+
+    private var taskPanel: some View {
+        FishPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("任务").font(.headline)
+                HStack {
+                    Text("呈现方式")
+                    Spacer()
+                    Picker("", selection: Binding(get: { model.config.taskViewMode },
+                                                  set: { model.setTaskViewMode($0) })) {
+                        Text("不显示").tag(TaskViewMode.hidden)
+                        Text("面板视图").tag(TaskViewMode.panel)
+                        Text("列表视图").tag(TaskViewMode.list)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 260)
+                }
+                Text("菜单栏面板右侧显示四象限任务，可创建多个分组切换。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }

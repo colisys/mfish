@@ -141,6 +141,9 @@ final class AppModel: ObservableObject {
             configWritable = false
             configError = "无法读取配置；为保护原文件，本次不会写入：\(error.localizedDescription)"
         }
+        if config.taskGroups.isEmpty {
+            config.taskGroups = [TaskGroup(name: "默认分组")]
+        }
         do { records = try recordsStore.load() }
         catch {
             recordsWritable = false
@@ -402,6 +405,58 @@ final class AppModel: ObservableObject {
 
     func deleteCustomReminder(_ id: UUID) {
         config.customReminders.removeAll { $0.id == id }
+        persistConfig()
+    }
+
+    // MARK: - 四象限任务
+
+    func setTaskViewMode(_ mode: TaskViewMode) {
+        guard config.taskViewMode != mode else { return }
+        config.taskViewMode = mode
+        persistConfig()
+    }
+
+    @discardableResult
+    func addTaskGroup(name: String) -> UUID {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let group = TaskGroup(name: trimmed.isEmpty ? "新分组" : trimmed)
+        config.taskGroups.append(group)
+        persistConfig()
+        return group.id
+    }
+
+    func renameTaskGroup(_ id: UUID, name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = config.taskGroups.firstIndex(where: { $0.id == id }) else { return }
+        config.taskGroups[index].name = trimmed
+        persistConfig()
+    }
+
+    func deleteTaskGroup(_ id: UUID) {
+        config.taskGroups.removeAll { $0.id == id }
+        persistConfig()
+    }
+
+    func addTask(title: String, quadrant: TaskQuadrant, groupID: UUID) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = config.taskGroups.firstIndex(where: { $0.id == groupID }) else { return }
+        config.taskGroups[index].tasks.append(TaskItem(title: trimmed, quadrant: quadrant))
+        persistConfig()
+    }
+
+    func setTaskCompleted(groupID: UUID, taskID: UUID, completed: Bool) {
+        guard let groupIndex = config.taskGroups.firstIndex(where: { $0.id == groupID }),
+              let taskIndex = config.taskGroups[groupIndex].tasks.firstIndex(where: { $0.id == taskID })
+        else { return }
+        config.taskGroups[groupIndex].tasks[taskIndex].completed = completed
+        persistConfig()
+    }
+
+    func deleteTask(groupID: UUID, taskID: UUID) {
+        guard let index = config.taskGroups.firstIndex(where: { $0.id == groupID }) else { return }
+        config.taskGroups[index].tasks.removeAll { $0.id == taskID }
         persistConfig()
     }
 
