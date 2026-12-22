@@ -65,10 +65,7 @@ struct TaskBoardView: View {
             Divider()
             if let group = selectedGroup {
                 if model.config.taskViewMode == .panel {
-                    ScrollView {
-                        QuadrantBoard(model: model, groupID: group.id)
-                            .padding(.bottom, 4)
-                    }
+                    QuadrantBoard(model: model, groupID: group.id)
                 } else {
                     TaskListView(model: model, group: group)
                 }
@@ -228,9 +225,13 @@ private struct QuadrantBoard: View {
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 10) {
-            ForEach(TaskQuadrant.allCases, id: \.self) { quadrant in
-                QuadrantCard(model: model, groupID: groupID, quadrant: quadrant)
+        GeometryReader { proxy in
+            let rowHeight = max(150, (proxy.size.height - 10) / 2)
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(TaskQuadrant.allCases, id: \.self) { quadrant in
+                    QuadrantCard(model: model, groupID: groupID, quadrant: quadrant)
+                        .frame(height: rowHeight)
+                }
             }
         }
     }
@@ -269,14 +270,17 @@ private struct QuadrantCard: View {
                 Text("暂无任务")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
             } else {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(tasks) { task in
-                        TaskRow(model: model, groupID: groupID, task: task, showsQuadrant: false)
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(tasks) { task in
+                            TaskRow(model: model, groupID: groupID, task: task, showsQuadrant: false)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Spacer(minLength: 0)
             TextField("添加任务…", text: $draft)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
@@ -284,7 +288,7 @@ private struct QuadrantCard: View {
                 .onSubmit(addTask)
         }
         .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(quadrant.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)

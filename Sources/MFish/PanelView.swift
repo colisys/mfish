@@ -32,6 +32,7 @@ struct PanelView: View {
                            alignment: .topLeading)
             }
         }
+        .background(MenuWindowAutoHide().frame(width: 1, height: 1))
         .onPreferenceChange(LeftColumnHeightKey.self) { height in
             if abs(height - leftColumnHeight) > 0.5 { leftColumnHeight = height }
         }
