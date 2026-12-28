@@ -46,6 +46,25 @@ final class WorkTimeCalculatorTests: XCTestCase {
         XCTAssertEqual(hours, 168 * 3600, accuracy: 1)
     }
 
+    func testMonthlyExpectedHoursIncludePaidHolidays() {
+        let schedule = WorkSchedule(enabled: true, startMinutes: 540, endMinutes: 1080,
+                                    lunchEnabled: true, lunchStartMinutes: 720, lunchEndMinutes: 780)
+        let unpaid = HolidayOverride(name: "事假", start: "2026-11-20", end: "2026-11-20")
+        let paid = HolidayOverride(name: "带薪年假", start: "2026-11-20", end: "2026-11-20", isPaid: true)
+        let withUnpaid = WorkCalendar(
+            holidays: HolidayCalendar(years: [], overrides: [unpaid], calendar: calendar),
+            schedule: schedule, calendar: calendar)
+        let withPaid = WorkCalendar(
+            holidays: HolidayCalendar(years: [], overrides: [paid], calendar: calendar),
+            schedule: schedule, calendar: calendar)
+        XCTAssertEqual(WorkTimeCalculator.expectedWorkDuration(inMonth: date(2026, 11, 9, 12),
+                                                               workCalendar: withUnpaid, schedule: schedule,
+                                                               calendar: calendar), 160 * 3600, accuracy: 1)
+        XCTAssertEqual(WorkTimeCalculator.expectedWorkDuration(inMonth: date(2026, 11, 9, 12),
+                                                               workCalendar: withPaid, schedule: schedule,
+                                                               calendar: calendar), 168 * 3600, accuracy: 1)
+    }
+
     func testMonthlyActualWorkDurationSumsCompletedRecordsOnly() {
         let schedule = WorkSchedule(startMinutes: 540, endMinutes: 1080,
                                     lunchEnabled: true, lunchStartMinutes: 720, lunchEndMinutes: 780)

@@ -8,6 +8,7 @@ private struct HolidayEditorState: Identifiable {
     var nameEditable: Bool
     var start: Date
     var end: Date
+    var isPaid: Bool
 }
 
 private struct DayEditorState: Identifiable {
@@ -38,7 +39,7 @@ struct HolidaysPage: View {
             periodsList
             Button("添加自定义假期…") {
                 editing = HolidayEditorState(overrideID: nil, name: "", nameEditable: true,
-                                             start: model.now, end: model.now)
+                                             start: model.now, end: model.now, isPaid: false)
             }
             Divider()
             dayOverridesSection
@@ -85,6 +86,11 @@ struct HolidaysPage: View {
                             Text(isOfficial ? (existing == nil ? "官方" : "已修改") : "自定义")
                                 .font(.caption2)
                                 .foregroundStyle(isOfficial ? (existing == nil ? Color.secondary : Color.orange) : Color.accentColor)
+                            if model.holidayListCalendar.isPaidHoliday(on: period.start) {
+                                Text("带薪")
+                                    .font(.caption2)
+                                    .foregroundStyle(.green)
+                            }
                         }
                         Text("\(FishFormat.shortDay(period.start))–\(FishFormat.shortDay(period.end)) · 共\(period.dayCount)天")
                             .font(.caption).foregroundStyle(.secondary)
@@ -93,7 +99,8 @@ struct HolidaysPage: View {
                     Button("编辑") {
                         editing = HolidayEditorState(overrideID: existing?.id, name: period.name,
                                                      nameEditable: !isOfficial,
-                                                     start: period.start, end: period.end)
+                                                     start: period.start, end: period.end,
+                                                     isPaid: existing?.isPaid ?? false)
                     }
                     if existing != nil {
                         Button(isOfficial ? "恢复官方" : "删除") {
@@ -229,6 +236,7 @@ private struct HolidayEditorSheet: View {
     @State private var name: String
     @State private var start: Date
     @State private var end: Date
+    @State private var isPaid: Bool
 
     init(state: HolidayEditorState, onSave: @escaping (HolidayOverride, UUID?) -> Void) {
         self.state = state
@@ -236,6 +244,7 @@ private struct HolidayEditorSheet: View {
         _name = State(initialValue: state.name)
         _start = State(initialValue: state.start)
         _end = State(initialValue: state.end)
+        _isPaid = State(initialValue: state.isPaid)
     }
 
     var body: some View {
@@ -245,6 +254,9 @@ private struct HolidayEditorSheet: View {
                 .disabled(!state.nameEditable)
             DatePicker("开始日期", selection: $start, displayedComponents: .date)
             DatePicker("结束日期", selection: $end, displayedComponents: .date)
+            Toggle("带薪假期（计入工作时长）", isOn: $isPaid)
+            Text("带薪假期仍按休息日处理，但会累积到应上班时长中。")
+                .font(.caption).foregroundStyle(.secondary)
             Text("起止都算假期；同名假期的官方调休安排会一并被替换。")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
@@ -253,7 +265,8 @@ private struct HolidayEditorSheet: View {
                 Button("保存") {
                     onSave(HolidayOverride(name: name,
                                            start: HolidayCalendar.dayKey(for: start),
-                                           end: HolidayCalendar.dayKey(for: end)),
+                                           end: HolidayCalendar.dayKey(for: end),
+                                           isPaid: isPaid),
                            state.overrideID)
                     dismiss()
                 }

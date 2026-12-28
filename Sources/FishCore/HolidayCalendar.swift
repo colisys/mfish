@@ -40,6 +40,7 @@ public struct HolidayCalendar {
     private let calendar: Calendar
     private var offDays: [String: String] = [:]
     private var workDays: [String: String] = [:]
+    private var paidHolidays: [String: String] = [:]
     private var periods: [HolidayPeriod] = []
     private var timedOverrides: [String: DayOverride] = [:]
     public let dataYears: Set<Int>
@@ -70,11 +71,19 @@ public struct HolidayCalendar {
             workDays = workDays.filter { key, name in
                 !(name == periodOverride.name && touched.contains(Self.keyYear(key)))
             }
+            paidHolidays = paidHolidays.filter { key, name in
+                !(name == periodOverride.name && touched.contains(Self.keyYear(key)))
+            }
             day = start
             while day <= end {
                 let key = Self.dayKey(for: day, calendar: calendar)
                 offDays[key] = periodOverride.name
                 workDays.removeValue(forKey: key)
+                if periodOverride.isPaid {
+                    paidHolidays[key] = periodOverride.name
+                } else {
+                    paidHolidays.removeValue(forKey: key)
+                }
                 guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
                 day = next
             }
@@ -89,6 +98,9 @@ public struct HolidayCalendar {
             guard let date = Self.parseDay(dayOverride.date, calendar: calendar) else { continue }
             let key = Self.dayKey(for: date, calendar: calendar)
             yearsWithData.insert(calendar.component(.year, from: date))
+            if dayOverride.isAllDay {
+                paidHolidays.removeValue(forKey: key)
+            }
             if !dayOverride.isAllDay {
                 timedOverrides[key] = dayOverride
                 if !dayOverride.isOffDay {
@@ -139,6 +151,9 @@ public struct HolidayCalendar {
 
     /// Holiday name when the date is inside a named holiday, otherwise nil.
     public func holidayName(on date: Date) -> String? { offDays[dayKey(for: date)] }
+
+    /// Whether the named holiday on `date` was marked as paid leave by a user override.
+    public func isPaidHoliday(on date: Date) -> Bool { paidHolidays[dayKey(for: date)] != nil }
 
     /// The effective partial-day override; partial rest does not alter base holidays.
     public func timedOverride(on date: Date) -> DayOverride? { timedOverrides[dayKey(for: date)] }

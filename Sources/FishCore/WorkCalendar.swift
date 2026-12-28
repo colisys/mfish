@@ -39,17 +39,21 @@ public struct WorkCalendar {
 
     /// Net scheduled seconds, independent of clock records. Timed work replaces
     /// the normal interval; timed rest subtracts only its net overlap with it.
+    /// Paid holidays keep the normal scheduled duration even though they remain rest days.
     public func scheduledWorkDuration(on date: Date) -> TimeInterval {
         let override = holidays.timedOverride(on: date)
         if let override, !override.isOffDay,
            let start = override.startMinutes, let end = override.endMinutes {
             return TimeInterval(netMinutes(from: start, to: end) * 60)
         }
-        guard !isRestDay(on: date),
+        let paidHoliday = holidays.isPaidHoliday(on: date)
+        guard (!isRestDay(on: date) || paidHoliday),
               (0..<1440).contains(schedule.startMinutes),
               (0..<1440).contains(schedule.endMinutes),
               schedule.startMinutes < schedule.endMinutes else { return 0 }
         var minutes = netMinutes(from: schedule.startMinutes, to: schedule.endMinutes)
+        // A paid holiday already overrides the rest-day rule; a timed rest override
+        // still trims its overlapping scheduled hours.
         if let override, override.isOffDay,
            let start = override.startMinutes, let end = override.endMinutes {
             minutes -= netMinutes(from: max(schedule.startMinutes, start),

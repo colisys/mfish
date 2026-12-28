@@ -8,9 +8,25 @@ public struct HolidayOverride: Codable, Equatable, Identifiable {
     public var name: String
     public var start: String
     public var end: String
+    /// Paid holidays still count as scheduled work time even though they stay rest days.
+    public var isPaid: Bool
 
-    public init(id: UUID = UUID(), name: String, start: String, end: String) {
-        self.id = id; self.name = name; self.start = start; self.end = end
+    public init(id: UUID = UUID(), name: String, start: String, end: String, isPaid: Bool = false) {
+        self.id = id; self.name = name; self.start = start; self.end = end; self.isPaid = isPaid
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, start, end, isPaid
+    }
+
+    /// Tolerates overrides written by older versions without `isPaid`.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        start = try container.decodeIfPresent(String.self, forKey: .start) ?? ""
+        end = try container.decodeIfPresent(String.self, forKey: .end) ?? ""
+        isPaid = try container.decodeIfPresent(Bool.self, forKey: .isPaid) ?? false
     }
 
     public func dateRange(calendar: Calendar = .current) -> (Date, Date)? {

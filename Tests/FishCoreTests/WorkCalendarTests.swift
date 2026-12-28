@@ -72,6 +72,56 @@ final class WorkCalendarTests: XCTestCase {
         XCTAssertTrue(cal.hasData(forYear: 2026))
     }
 
+    func testPaidHolidayKeepsRestDayButCountsScheduledWork() {
+        let unpaid = HolidayOverride(name: "事假", start: "2026-11-20", end: "2026-11-20")
+        let paid = HolidayOverride(name: "带薪年假", start: "2026-11-20", end: "2026-11-20", isPaid: true)
+        let schedule = WorkSchedule(enabled: true, startMinutes: 540, endMinutes: 1080)
+        let unpaidWork = WorkCalendar(holidays: HolidayCalendar(years: [], overrides: [unpaid], calendar: calendar),
+                                      schedule: schedule, calendar: calendar)
+        let paidWork = WorkCalendar(holidays: HolidayCalendar(years: [], overrides: [paid], calendar: calendar),
+                                    schedule: schedule, calendar: calendar)
+        XCTAssertTrue(unpaidWork.isRestDay(on: date(2026, 11, 20)))
+        XCTAssertTrue(paidWork.isRestDay(on: date(2026, 11, 20)))
+        XCTAssertEqual(unpaidWork.kind(on: date(2026, 11, 20)), .holiday("事假"))
+        XCTAssertEqual(paidWork.kind(on: date(2026, 11, 20)), .holiday("带薪年假"))
+        XCTAssertEqual(unpaidWork.scheduledWorkDuration(on: date(2026, 11, 20)), 0)
+        XCTAssertEqual(paidWork.scheduledWorkDuration(on: date(2026, 11, 20)), 9 * 3600)
+        XCTAssertTrue(paidWork.holidays.isPaidHoliday(on: date(2026, 11, 20)))
+        XCTAssertFalse(unpaidWork.holidays.isPaidHoliday(on: date(2026, 11, 20)))
+    }
+
+    func testPaidHolidayCancelledByDayOverride() {
+        let paid = HolidayOverride(name: "带薪年假", start: "2026-11-20", end: "2026-11-20", isPaid: true)
+        let dayOverride = DayOverride(date: "2026-11-20", isOffDay: false, name: "调休上班")
+        let work = WorkCalendar(
+            holidays: HolidayCalendar(years: [], overrides: [paid], dayOverrides: [dayOverride], calendar: calendar),
+            schedule: WorkSchedule(startMinutes: 540, endMinutes: 1080), calendar: calendar)
+        XCTAssertFalse(work.holidays.isPaidHoliday(on: date(2026, 11, 20)))
+        XCTAssertFalse(work.isRestDay(on: date(2026, 11, 20)))
+        XCTAssertEqual(work.scheduledWorkDuration(on: date(2026, 11, 20)), 9 * 3600)
+    }
+
+    func testPaidHolidayWithTimedRestOverrideTrimsOverlap() {
+        let paid = HolidayOverride(name: "带薪年假", start: "2026-11-20", end: "2026-11-20", isPaid: true)
+        let timedRest = DayOverride(date: "2026-11-20", isOffDay: true, name: "下午请假",
+                                    startMinutes: 13 * 60, endMinutes: 18 * 60)
+        let work = WorkCalendar(
+            holidays: HolidayCalendar(years: [], overrides: [paid], dayOverrides: [timedRest],
+                                      calendar: calendar),
+            schedule: WorkSchedule(startMinutes: 540, endMinutes: 1080), calendar: calendar)
+        XCTAssertTrue(work.holidays.isPaidHoliday(on: date(2026, 11, 20)))
+        XCTAssertEqual(work.scheduledWorkDuration(on: date(2026, 11, 20)), 4 * 3600)
+    }
+
+    func testLegacyHolidayOverrideDecodesUnpaid() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000001","name":"旧假","start":"2026-01-01","end":"2026-01-02"}"#
+        let decoded = try JSONDecoder().decode(HolidayOverride.self, from: Data(json.utf8))
+        XCTAssertFalse(decoded.isPaid)
+        for value in [decoded, HolidayOverride(name: "年假", start: "2026-01-01", end: "2026-01-02", isPaid: true)] {
+            XCTAssertEqual(try JSONDecoder().decode(HolidayOverride.self, from: JSONEncoder().encode(value)), value)
+        }
+    }
+
     func testInvalidOverrideIgnored() {
         let bad = HolidayOverride(name: "春节", start: "2026-02-20", end: "2026-02-16")  // reversed
         let cal = HolidayCalendar(years: [fixture2026], overrides: [bad], calendar: calendar)
