@@ -46,13 +46,12 @@ struct PanelView: View {
                     .font(.caption2).foregroundStyle(.orange)
             }
             calendarBlock
-            almanacSection
-            Divider()
             hero
+            clockSection
+            Divider()
+            almanacSection
             yearSection
             holidaySection
-            Divider()
-            clockSection
             Divider()
             footer
         }
@@ -61,7 +60,7 @@ struct PanelView: View {
     private var header: some View {
         HStack {
             Label("MFish · 摸鱼日历", systemImage: "fish")
-                .font(.headline).foregroundStyle(Color.accentColor)
+                .font(.headline).foregroundStyle(.primary)
             Spacer()
             if model.refreshing {
                 ProgressView().controlSize(.small)
@@ -189,7 +188,9 @@ struct PanelView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("今日打卡").font(.subheadline.weight(.medium))
-                Text(clockSummary).font(.caption).foregroundStyle(.secondary)
+                Text(clockSummary)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
             Spacer()
             Button(clockButtonTitle) { model.clockIn() }
@@ -218,6 +219,7 @@ struct PanelView: View {
             Spacer()
             Button("退出 MFish") { NSApp.terminate(nil) }
         }
+        .controlSize(.small)
     }
 
     private func openControl(_ page: ControlPage) {

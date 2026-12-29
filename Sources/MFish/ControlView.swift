@@ -60,29 +60,36 @@ struct ControlView: View {
         VStack(alignment: .leading, spacing: 4) {
             Label("MFish", systemImage: "fish")
                 .font(.headline)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 10)
                 .padding(.bottom, 14)
-            ForEach(ControlPage.allCases) { item in
-                Button { model.controlPage = item } label: {
-                    Label(item.title, systemImage: item.icon)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .foregroundColor(model.controlPage == item ? .accentColor : .primary)
-                        .background(model.controlPage == item ? Color.accentColor.opacity(0.18) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 8))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(model.controlPage == item ? .isSelected : [])
+            ForEach(ControlPage.allCases.filter { $0 != .settings }) { item in
+                pageButton(item)
             }
             Spacer()
+            Divider()
+            pageButton(.settings)
             Text("摸鱼也是生产力")
                 .font(.caption2).foregroundStyle(.secondary).padding(10)
         }
         .padding(12)
         .frame(maxHeight: .infinity)
         .background(.regularMaterial)
+    }
+
+    private func pageButton(_ item: ControlPage) -> some View {
+        Button { model.controlPage = item } label: {
+            Label(item.title, systemImage: item.icon)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .fontWeight(model.controlPage == item ? .semibold : .regular)
+                .foregroundColor(model.controlPage == item ? .accentColor : .primary)
+                .background(model.controlPage == item ? Color.accentColor.opacity(0.12) : .clear,
+                            in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(model.controlPage == item ? .isSelected : [])
     }
 }
